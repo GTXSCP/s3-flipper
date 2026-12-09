@@ -2,7 +2,7 @@
 
 // ================== 基本信息 ==================
 #define FW_NAME     "S3-Flipper"
-#define FW_VERSION  "1.2.0"
+#define FW_VERSION  "1.2.1"
 
 // 默认热点
 #ifndef AP_SSID

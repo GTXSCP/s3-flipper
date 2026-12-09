@@ -150,7 +150,10 @@ if (Test-Path -LiteralPath $cfg) {
 # 注意：空仓库的 default_branch 也可能已经有值，不能拿它判断；
 #       GitHub 对零提交仓库的所有 /git/* 接口都会回 409。
 $branches = @()
-try { $branches = @(Invoke-Gh -Path "/repos/$repoFull/branches") } catch { }
+try {
+  $b = Invoke-Gh -Path "/repos/$repoFull/branches"
+  if ($null -ne $b) { $branches = @($b) }
+} catch { }
 $isEmpty = ($branches.Count -eq 0)
 $branch = "main"
 $parent = $null
@@ -168,7 +171,10 @@ if ($isEmpty) {
   }
   Start-Sleep -Seconds 3
   $branches = @()
-  try { $branches = @(Invoke-Gh -Path "/repos/$repoFull/branches") } catch { }
+  try {
+    $b = Invoke-Gh -Path "/repos/$repoFull/branches"
+    if ($null -ne $b) { $branches = @($b) }
+  } catch { }
 }
 
 if ($branches.Count -gt 0) {

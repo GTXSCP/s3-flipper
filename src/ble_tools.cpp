@@ -6,8 +6,20 @@
 #include <esp_gap_ble_api.h>
 #include <esp_bt.h>
 #include <esp_random.h>
+#include <esp_idf_version.h>
 #include <string.h>
 #include <vector>
+
+// Bluedroid 在 IDF 4.x / 5.x 之间改过这几个成员名，这里统一掉：
+//   4.x : scan_rst.ble_adv / adv_start_cmpl
+//   5.x : scan_rst.adv_data / adv_start_cmplt
+#if ESP_IDF_VERSION_MAJOR >= 5
+#define BLE_SCAN_ADV(p)       ((p).adv_data)
+#define BLE_ADV_START_STATUS(p) ((p).adv_start_cmplt.status)
+#else
+#define BLE_SCAN_ADV(p)       ((p).ble_adv)
+#define BLE_ADV_START_STATUS(p) ((p).adv_start_cmpl.status)
+#endif
 
 namespace {
 
@@ -340,11 +352,19 @@ void gapCb(esp_gap_ble_cb_event_t event, esp_ble_gap_cb_param_t* param) {
 
     case ESP_GAP_BLE_SCAN_RESULT_EVT:
       if (param->scan_rst.search_evt == ESP_GAP_SEARCH_INQ_RES_EVT) {
+#if ESP_IDF_VERSION_MAJOR >= 5
+        const uint8_t* rsp = param->scan_rst.scan_rsp;
+        uint8_t rspLen = param->scan_rst.scan_rsp_len;
+#else
+        // IDF 4.x 的扫描响应字段名不稳定，名称统一从主广播里解析
+        const uint8_t* rsp = nullptr;
+        uint8_t rspLen = 0;
+#endif
         onAdvResult(param->scan_rst.bda,
                     param->scan_rst.rssi,
                     (uint8_t)param->scan_rst.ble_addr_type,
-                    param->scan_rst.adv_data, param->scan_rst.adv_data_len,
-                    param->scan_rst.scan_rsp, param->scan_rst.scan_rsp_len);
+                    BLE_SCAN_ADV(param->scan_rst), param->scan_rst.adv_data_len,
+                    rsp, rspLen);
       }
       break;
 
@@ -362,7 +382,7 @@ void gapCb(esp_gap_ble_cb_event_t event, esp_ble_gap_cb_param_t* param) {
       break;
 
     case ESP_GAP_BLE_ADV_START_COMPLETE_EVT:
-      if (param->adv_start_cmplt.status == ESP_BT_STATUS_SUCCESS) {
+      if (BLE_ADV_START_STATUS(*param) == ESP_BT_STATUS_SUCCESS) {
         g_advOn = true;
         g_spamSent++;
         g_rateCount++;
