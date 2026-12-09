@@ -89,6 +89,14 @@ color:#8dbdff;font-family:ui-monospace,monospace;margin-left:4px}
   <div class="pill off" id="pill">LINK</div>
 </div>
 
+<nav class="tabs">
+  <button class="tab on" data-t="home">概览</button>
+  <button class="tab" data-t="wifi">Wi-Fi</button>
+  <button class="tab" data-t="ble">蓝牙</button>
+  <button class="tab" data-t="portal">门户</button>
+  <button class="tab" data-t="term">终端</button>
+</nav>
+
 <main>
   <!-- ================= 概览 ================= -->
   <section id="home" class="pane on">

@@ -315,13 +315,22 @@ Invoke-WebRequest -Uri $art.archive_download_url -Headers $Hdr -OutFile $zip -Ma
 Expand-Archive -LiteralPath $zip -DestinationPath $outDir -Force
 Remove-Item -LiteralPath $zip -Force
 
+# 有的 artifact 会多套一层 release\，拍平
+$nested = Join-Path $outDir 'release'
+if (Test-Path -LiteralPath $nested) {
+  Get-ChildItem -LiteralPath $nested -File | ForEach-Object {
+    Move-Item -LiteralPath $_.FullName -Destination (Join-Path $outDir $_.Name) -Force
+  }
+  Remove-Item -LiteralPath $nested -Recurse -Force
+}
+
 Write-Host ""
 Say "产物:"
-Get-ChildItem -LiteralPath $outDir -Filter '*.bin' | ForEach-Object {
+Get-ChildItem -LiteralPath $outDir -Recurse -Filter '*.bin' | ForEach-Object {
   Write-Host ("   {0,-34} {1,10:N0} B" -f $_.Name, $_.Length)
 }
-$full = Get-ChildItem -LiteralPath $outDir -Filter '*-full.bin' | Select-Object -First 1
-if (-not $full) { $full = Get-ChildItem -LiteralPath $outDir -Filter '*.bin' | Select-Object -First 1 }
+$full = Get-ChildItem -LiteralPath $outDir -Recurse -Filter '*-full.bin' | Select-Object -First 1
+if (-not $full) { $full = Get-ChildItem -LiteralPath $outDir -Recurse -Filter '*.bin' | Select-Object -First 1 }
 
 Write-Host ""
 Write-Host "烧录:" -ForegroundColor Green

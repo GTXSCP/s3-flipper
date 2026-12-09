@@ -62,6 +62,16 @@ jobs:
           echo "ROOT=$ROOT" >> "$GITHUB_ENV"
           echo "项目目录: $ROOT"
 
+      - name: UI 结构自检
+        run: |
+          cd "$ROOT" || exit 1
+          FAIL=0
+          for k in 'class="tabs"' 'data-t="home"' 'data-t="wifi"' 'data-t="ble"' 'data-t="portal"' 'data-t="term"' 'id="home"' 'id="wifi"' 'id="ble"' 'id="portal"' 'id="term"'; do
+            if ! grep -q "$k" src/ui.h; then echo "UI 缺少 $k"; FAIL=1; fi
+          done
+          if [ "$FAIL" = "1" ]; then echo "前端结构不完整，终止构建"; exit 1; fi
+          echo "UI 结构 OK（页签 + 5 个面板）"
+
       - name: 编译固件
         run: pio run -d "$ROOT" -e "$PIO_ENV"
 
