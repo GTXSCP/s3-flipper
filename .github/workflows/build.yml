@@ -79,13 +79,26 @@ jobs:
           echo "版本: $VER   flash: $FLASH_SIZE"
           mkdir -p release
 
+          # PlatformIO 不一定把 boot_app0.bin 拷进 build 目录，去框架包里找
+          APP0="$B/boot_app0.bin"
+          if [ ! -f "$APP0" ]; then
+            APP0=$(find "$HOME/.platformio/packages" -name boot_app0.bin 2>/dev/null | head -n1)
+          fi
+          if [ -n "$APP0" ] && [ -f "$APP0" ]; then
+            echo "boot_app0: $APP0"
+          else
+            echo "boot_app0 缺失，跳过 0xe000（otadata 为空时引导器会直接起 app0，不影响开机）"
+            APP0=""
+          fi
+
+          ARGS=(0x0 "$B/bootloader.bin" 0x8000 "$B/partitions.bin")
+          if [ -n "$APP0" ]; then ARGS+=(0xe000 "$APP0"); fi
+          ARGS+=(0x10000 "$B/firmware.bin")
+
           python -m esptool --chip esp32s3 merge_bin \
             -o "release/S3-Flipper-$VER-app.bin" \
             --flash_mode dio --flash_freq 40m --flash_size "$FLASH_SIZE" \
-            0x0     "$B/bootloader.bin" \
-            0x8000  "$B/partitions.bin" \
-            0xe000  "$B/boot_app0.bin" \
-            0x10000 "$B/firmware.bin" || exit 1
+            "${ARGS[@]}" || exit 1
           echo "app 镜像完成"
 
           FS_OFF="0x610000"
@@ -99,11 +112,7 @@ jobs:
             python -m esptool --chip esp32s3 merge_bin \
               -o "release/S3-Flipper-$VER-full.bin" \
               --flash_mode dio --flash_freq 40m --flash_size "$FLASH_SIZE" \
-              0x0     "$B/bootloader.bin" \
-              0x8000  "$B/partitions.bin" \
-              0xe000  "$B/boot_app0.bin" \
-              0x10000 "$B/firmware.bin" \
-              "$FS_OFF" "$B/littlefs.bin" || exit 1
+              "${ARGS[@]}" "$FS_OFF" "$B/littlefs.bin" || exit 1
             echo "full 镜像完成"
           fi
 

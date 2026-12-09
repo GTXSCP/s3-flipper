@@ -98,8 +98,8 @@ if (-not (Test-Path -LiteralPath $OutDir)) { $null = New-Item -ItemType Director
 $OutDir = (Resolve-Path -LiteralPath $OutDir).Path
 
 $items = New-Object System.Collections.ArrayList
-function Add-Part([string]$file, [int64]$off, [string]$label) {
-  $p = Join-Path $bd $file
+function Add-Part([string]$file, [int64]$off, [string]$label, [string]$absPath = "") {
+  if ($absPath) { $p = $absPath } else { $p = Join-Path $bd $file }
   if (-not (Test-Path -LiteralPath $p)) { Write-Warn2 "缺少 $file（$label），跳过"; return $false }
   $len = (Get-Item -LiteralPath $p).Length
   Write-Step ("{0,-16} 0x{1:X6}  {2,9:N0} B" -f $file, $off, $len)
@@ -107,10 +107,24 @@ function Add-Part([string]$file, [int64]$off, [string]$label) {
   return $true
 }
 
+# PlatformIO 不一定把 boot_app0.bin 拷进 build 目录，去框架包里找
+$app0Path = ""
+$cand = Join-Path $bd 'boot_app0.bin'
+if (Test-Path -LiteralPath $cand) {
+  $app0Path = $cand
+} else {
+  $pkgRoot = Join-Path $env:USERPROFILE '.platformio\packages'
+  if (Test-Path $pkgRoot) {
+    $hit = Get-ChildItem -Path $pkgRoot -Recurse -Filter 'boot_app0.bin' -ErrorAction SilentlyContinue |
+           Select-Object -First 1
+    if ($hit) { $app0Path = $hit.FullName }
+  }
+}
+
 Write-Step "构建目录: $bd"
 $okBoot  = Add-Part 'bootloader.bin' 0x0      '二级引导'
 $okPart  = Add-Part 'partitions.bin' 0x8000   '分区表'
-$okApp0  = Add-Part 'boot_app0.bin'  0xE000   'OTA 选择器'
+$okApp0  = Add-Part 'boot_app0.bin'  0xE000   'OTA 选择器' $app0Path
 $okFw    = Add-Part 'firmware.bin'   0x10000  '应用固件'
 
 if (-not $okFw) { throw "没有 firmware.bin，先跑 pio run" }
