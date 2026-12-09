@@ -1,0 +1,23 @@
+# ---- PlatformIO ----
+.pio/
+.pioenvs/
+.piolibdeps/
+
+# ---- 构建产物 ----
+release/
+*.bin
+*.elf
+*.map
+!data/**/*.bin
+
+# ---- 编辑器/系统 ----
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# ---- 临时 ----
+testbuild/
+testout/
+tmpchk/
+*.log
