@@ -1,0 +1,132 @@
+name: build-firmware
+
+# 两种提交方式都能跑：
+#   A) 仓库根目录 = 项目根目录（platformio.ini 就在这里）
+#   B) 仓库根目录下放了 esp32s3-flipper/
+# 下面会自动判断。
+
+on:
+  push:
+    branches: [main, master]
+    paths-ignore:
+      - '**.md'
+  workflow_dispatch:
+    inputs:
+      flash_size:
+        description: 'flash 容量 (4MB / 8MB / 16MB)'
+        required: false
+        default: '8MB'
+
+permissions:
+  contents: read
+
+env:
+  PIO_ENV: esp32-s3-devkitc-1
+  FLASH_SIZE: ${{ github.event.inputs.flash_size || '8MB' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 缓存 PlatformIO
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            ~/.cache/pip
+          key: pio-${{ runner.os }}-${{ hashFiles('**/platformio.ini') }}
+          restore-keys: |
+            pio-${{ runner.os }}-
+
+      - name: 安装工具链
+        run: |
+          python -m pip install --upgrade pip
+          pip install --upgrade platformio esptool
+
+      - name: 定位项目目录
+        run: |
+          if [ -f platformio.ini ]; then
+            ROOT="."
+          elif [ -f esp32s3-flipper/platformio.ini ]; then
+            ROOT="esp32s3-flipper"
+          else
+            echo "仓库里找不到 platformio.ini"
+            exit 1
+          fi
+          echo "ROOT=$ROOT" >> "$GITHUB_ENV"
+          echo "项目目录: $ROOT"
+
+      - name: 编译固件
+        run: pio run -d "$ROOT" -e "$PIO_ENV"
+
+      - name: 打包 LittleFS（门户自定义页）
+        run: pio run -d "$ROOT" -e "$PIO_ENV" -t buildfs
+        continue-on-error: true
+
+      - name: 合并成单文件镜像
+        run: |
+          cd "$ROOT" || exit 1
+          B=".pio/build/$PIO_ENV"
+
+          VER=$(sed -n 's/.*FW_VERSION[[:space:]]*"\(.*\)".*/\1/p' src/config.h | head -n1)
+          if [ -z "$VER" ]; then VER="dev"; fi
+          echo "版本: $VER   flash: $FLASH_SIZE"
+          mkdir -p release
+
+          python -m esptool --chip esp32s3 merge_bin \
+            -o "release/S3-Flipper-$VER-app.bin" \
+            --flash_mode dio --flash_freq 40m --flash_size "$FLASH_SIZE" \
+            0x0     "$B/bootloader.bin" \
+            0x8000  "$B/partitions.bin" \
+            0xe000  "$B/boot_app0.bin" \
+            0x10000 "$B/firmware.bin" || exit 1
+          echo "app 镜像完成"
+
+          FS_OFF="0x610000"
+          if [ -f "$B/partitions.csv" ]; then
+            CSV_OFF=$(grep -i spiffs "$B/partitions.csv" | head -n1 | cut -d, -f4 | tr -d " ")
+            if [ -n "$CSV_OFF" ]; then FS_OFF="$CSV_OFF"; fi
+          fi
+          echo "spiffs 偏移: $FS_OFF"
+
+          if [ -f "$B/littlefs.bin" ]; then
+            python -m esptool --chip esp32s3 merge_bin \
+              -o "release/S3-Flipper-$VER-full.bin" \
+              --flash_mode dio --flash_freq 40m --flash_size "$FLASH_SIZE" \
+              0x0     "$B/bootloader.bin" \
+              0x8000  "$B/partitions.bin" \
+              0xe000  "$B/boot_app0.bin" \
+              0x10000 "$B/firmware.bin" \
+              "$FS_OFF" "$B/littlefs.bin" || exit 1
+            echo "full 镜像完成"
+          fi
+
+          echo "S3-Flipper $VER" > release/FLASH.txt
+          echo "flash size: $FLASH_SIZE" >> release/FLASH.txt
+          echo "" >> release/FLASH.txt
+          echo "烧录（从 0x0 一次写完）:" >> release/FLASH.txt
+          echo "  esptool.py --chip esp32s3 -p COM5 -b 921600 write_flash -z 0x0 S3-Flipper-$VER-full.bin" >> release/FLASH.txt
+          echo "" >> release/FLASH.txt
+          echo "开机后手机连 S3-Flipper / flipper1234，浏览器打开 http://192.168.4.1" >> release/FLASH.txt
+
+          cd release || exit 1
+          sha256sum *.bin > SHA256SUMS.txt
+          ls -l
+          cat SHA256SUMS.txt
+
+      - name: 上传固件
+        uses: actions/upload-artifact@v4
+        with:
+          name: S3-Flipper-firmware
+          path: |
+            **/release/*.bin
+            **/release/SHA256SUMS.txt
+            **/release/FLASH.txt
+          if-no-files-found: error
+          retention-days: 30
