@@ -4,7 +4,7 @@
 
 #include <LittleFS.h>
 #include <USB.h>
-#include <USBHIDg_kbd.h>
+#include <USBHIDKeyboard.h>
 
 namespace {
 
