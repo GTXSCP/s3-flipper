@@ -191,8 +191,10 @@ static void handleBleList() {
 
 static void handleBleSpamStart() {
   String set = server.arg("set");
-  uint16_t dly = (uint16_t)server.arg("delay").toInt();
-  BleTools::spamStart(set, dly);
+  uint16_t adv = (uint16_t)server.arg("adv").toInt();
+  uint16_t gap = (uint16_t)server.arg("gap").toInt();
+  if (!gap) gap = (uint16_t)server.arg("delay").toInt();   // 兼容旧参数
+  BleTools::spamStart(set, adv, gap);
   server.send(200, "application/json", okJson());
 }
 
@@ -204,8 +206,10 @@ static void handleBleSpamStop() {
 // 学包：把扫描到的第 i 台设备的原始广播存成模板并连发
 static void handleBleLearn() {
   int idx = server.arg("i").toInt();
-  uint16_t dly = (uint16_t)server.arg("delay").toInt();
-  bool ok = BleTools::spamLearn(idx, dly ? dly : 30);
+  uint16_t adv = (uint16_t)server.arg("adv").toInt();
+  uint16_t gap = (uint16_t)server.arg("gap").toInt();
+  if (!gap) gap = (uint16_t)server.arg("delay").toInt();
+  bool ok = BleTools::spamLearn(idx, adv, gap);
   server.send(200, "application/json", ok ? okJson() : errJson("index/adv"));
 }
 

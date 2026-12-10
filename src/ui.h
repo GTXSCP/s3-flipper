@@ -202,11 +202,11 @@ Guest_Network</textarea>
     <div class="card">
       <h3><i></i>广播洪水</h3>
       <div class="row" style="margin-top:9px">
-        <button class="dg" onclick="q('/api/ble/spam/start?set=apple-hard&delay=20');toast('Apple 强连发已开')">⚡ Apple</button>
-        <button class="dg" onclick="q('/api/ble/spam/start?set=win-hard&delay=25');toast('Windows 弹窗已开')">🪟 Windows</button>
+        <button class="dg" onclick="spamGo('apple')">⚡ Apple</button>
+        <button class="dg" onclick="spamGo('windows')">🪟 Windows</button>
       </div>
       <div class="row" style="margin-top:8px">
-        <button class="dg" onclick="q('/api/ble/spam/start?set=mi-hard&delay=25');toast('小米弹窗已开')">📱 小米</button>
+        <button class="dg" onclick="spamGo('samsung')">📱 Samsung</button>
         <button onclick="q('/api/ble/spam/stop');toast('已停止')">停止</button>
       </div>
       <p class="hint" id="sp_stat">已发送 0 包</p>
@@ -214,23 +214,24 @@ Guest_Network</textarea>
       <div class="row">
         <div><label class="lb">类型</label>
           <select id="sp_set">
-            <option value="apple-hard">Apple 强连发（换MAC）</option>
-            <option value="apple">Apple 弹窗</option>
-            <option value="win-hard">Windows 强制弹窗（换MAC）</option>
-            <option value="win">Windows 弹窗</option>
-            <option value="mi-hard">小米强制弹窗（换MAC）</option>
-            <option value="mi">小米弹窗</option>
-            <option value="samsung">Samsung 弹窗</option>
+            <option value="apple">Apple 弹窗（ProximityPair + Action）</option>
+            <option value="windows">Windows Swift Pair</option>
             <option value="google">Google Fast Pair</option>
-            <option value="all-hard">全部轮播 · 强连发</option>
+            <option value="samsung">Samsung Buds/Watch</option>
+            <option value="xiaomi">小米 MiBeacon（米家可发现，MIUI 不弹）</option>
             <option value="all">全部轮播</option>
           </select></div>
-        <div><label class="lb">间隔 ms</label><input id="sp_delay" type="number" value="20" min="15" max="500"></div>
       </div>
       <div class="row" style="margin-top:9px">
-        <button class="dg" onclick="q('/api/ble/spam/start?set='+val('sp_set')+'&delay='+val('sp_delay'));toast('广播已开始')">开始</button>
+        <div><label class="lb">广播窗口 ms</label><input id="sp_adv" type="number" value="90" min="20" max="400"></div>
+        <div><label class="lb">空档 ms</label><input id="sp_gap" type="number" value="15" min="5" max="500"></div>
+      </div>
+      <div class="row" style="margin-top:9px">
+        <button class="dg" onclick="spamGo(val('sp_set'))">开始</button>
         <button onclick="q('/api/ble/spam/stop');toast('已停止')">停止</button>
       </div>
+      <p class="hint">每个包里都写死了真实设备型号（AirPods Pro / Surface Pen / Galaxy Buds 等），
+      并且每包换一次 BLE 地址。手机上要在「蓝牙设置页」停着才容易看到弹窗。</p>
     </div>
 
     <div class="card">
@@ -331,6 +332,12 @@ function startBeacon(){
   var ss=$('#b_ssids').value.split('\n').map(function(s){return s.trim()}).filter(Boolean).join('|');
   if(!ss){toast('先填 SSID');return}
   q('/api/beacon?ssids='+encodeURIComponent(ss)+'&delay='+val('b_delay')).then(function(r){toast(r.ok?'Beacon 洪水已开始':'启动失败')});
+}
+function spamGo(set){
+  var a=val('sp_adv'), g=val('sp_gap');
+  q('/api/ble/spam/start?set='+encodeURIComponent(set)+'&adv='+a+'&gap='+g).then(function(r){
+    toast(r.ok?('已开始: '+set):'启动失败');
+  });
 }
 function startPortal(){
   q('/api/portal/start?ssid='+encodeURIComponent(val('p_ssid'))).then(function(r){

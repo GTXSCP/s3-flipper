@@ -28,10 +28,10 @@ int  deviceCount();
 String devicesJson();
 
 // 广播洪水
-//   set: apple / apple-hard / win / win-hard / mi / mi-hard /
-//        samsung / google / all
-//   *-hard = 强连发型：每包换随机 MAC，压榨广播间隔
-void spamStart(const String& set, uint16_t intervalMs);
+//   set: apple / windows / google / samsung / xiaomi / all
+//   advMs = 每次广播挂多久（默认 90），gapMs = 两次之间空档（默认 15）
+//   每包都会换一次 BLE 随机地址，绕开系统按 (地址,内容) 去重
+void spamStart(const String& set, uint16_t advMs, uint16_t gapMs);
 void spamStop();
 bool spamRunning();
 uint32_t spamSent();
@@ -39,7 +39,7 @@ uint16_t spamRate();          // 每秒实际发出包数
 
 // 把扫描列表里第 idx 台设备的原始广播存成模板并开始连发
 // （型号 ID 对不上时，先扫描真实设备，再"学它"最稳）
-bool spamLearn(int idx, uint16_t intervalMs);
+bool spamLearn(int idx, uint16_t advMs, uint16_t gapMs);
 
 // 自定义广播（任意名称）
 void advStart(const String& name);
