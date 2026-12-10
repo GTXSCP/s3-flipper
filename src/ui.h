@@ -202,11 +202,11 @@ Guest_Network</textarea>
     <div class="card">
       <h3><i></i>广播洪水</h3>
       <div class="row" style="margin-top:9px">
-        <button class="dg" onclick="spamGo('apple')">⚡ 耳机</button>
-        <button class="dg" onclick="spamGo('apple-action')">📺 电视</button>
+        <button class="dg" onclick="spamGo('apple-conn')">⚡ 耳机(可连接)</button>
+        <button class="dg" onclick="spamGo('apple')">🎧 耳机(纯广播)</button>
       </div>
       <div class="row" style="margin-top:8px">
-        <button class="dg" onclick="spamGo('apple-all')">🎧 耳机+AirTag</button>
+        <button class="dg" onclick="spamGo('apple-action')">📺 电视/动作</button>
         <button onclick="q('/api/ble/spam/stop');toast('已停止')">停止</button>
       </div>
       <p class="hint" id="sp_stat">已发送 0 包</p>
@@ -214,26 +214,26 @@ Guest_Network</textarea>
       <div class="row">
         <div><label class="lb">类型</label>
           <select id="sp_set">
-            <option value="apple">耳机配对（AirPods/Beats，干净）</option>
-            <option value="apple-action">电视 / 动作弹窗（Apple TV 等）</option>
-            <option value="apple-all">耳机 + AirTag（更密）</option>
+            <option value="apple-conn">耳机 · 可连接（弹"连接请求"）</option>
+            <option value="apple">耳机 · 纯广播</option>
+            <option value="apple-action">电视 / 动作弹窗</option>
+            <option value="apple-all">耳机 + AirTag</option>
             <option value="windows">Windows Swift Pair</option>
             <option value="google">Google Fast Pair</option>
             <option value="samsung">Samsung Buds/Watch</option>
             <option value="xiaomi">小米 MiBeacon（米家可发现，MIUI 不弹）</option>
-            <option value="all">全部轮播（最乱）</option>
           </select></div>
       </div>
       <div class="row" style="margin-top:9px">
-        <div><label class="lb">广播窗口 ms</label><input id="sp_adv" type="number" value="45" min="20" max="400"></div>
-        <div><label class="lb">空档 ms</label><input id="sp_gap" type="number" value="5" min="3" max="500"></div>
+        <div><label class="lb">广播窗口 ms</label><input id="sp_adv" type="number" value="80" min="20" max="400"></div>
+        <div><label class="lb">空档 ms</label><input id="sp_gap" type="number" value="20" min="3" max="500"></div>
       </div>
       <div class="row" style="margin-top:9px">
         <button class="dg" onclick="spamGo(val('sp_set'))">开始</button>
         <button onclick="q('/api/ble/spam/stop');toast('已停止')">停止</button>
       </div>
-      <p class="hint">耳机模式只放音频设备（AirPods / Pro / Max / Beats 全系），不带 AirTag 和动作弹窗；
-      想更快就把窗口压到 30~40ms。窗口越短，手机扫描窗口漏掉的概率越高。</p>
+      <p class="hint">「可连接」用的是 ADV_IND，手机会当成真设备弹配对/连接框；「纯广播」是 NONCONN_IND。
+      哪个能弹就用哪个，两个都试一下最直观。</p>
     </div>
 
     <div class="card">
