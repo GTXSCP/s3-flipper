@@ -2,7 +2,7 @@
 
 // ================== 基本信息 ==================
 #define FW_NAME     "S3-Flipper"
-#define FW_VERSION  "1.3.3"
+#define FW_VERSION  "1.4.0"
 
 // 默认热点
 #ifndef AP_SSID
@@ -22,3 +22,8 @@
 
 // 日志
 #define LOG_MAX_LINE   48
+
+// ================== 外设 ==================
+// 红外发射：GPIO -> 100R -> 红外 LED 正极，负极 -> GND
+#define IR_TX_PIN   4
+#define IR_LEDC_CH  0

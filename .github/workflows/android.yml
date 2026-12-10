@@ -1,0 +1,66 @@
+name: build-apk
+
+# 云端编 Android APK，产出一个能直接装的 debug 包
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - 'android-ble-spam/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: 装 Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: 装 Gradle
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.7'
+
+      - name: 定位工程目录
+        run: |
+          if [ -f android-ble-spam/settings.gradle.kts ]; then
+            echo "APP_DIR=android-ble-spam" >> "$GITHUB_ENV"
+          elif [ -f settings.gradle.kts ]; then
+            echo "APP_DIR=." >> "$GITHUB_ENV"
+          else
+            echo "找不到 android-ble-spam/settings.gradle.kts"
+            exit 1
+          fi
+
+      - name: 编译 debug APK
+        run: gradle -p "$APP_DIR" assembleDebug --no-daemon --stacktrace
+
+      - name: 整理产物
+        run: |
+          set -e
+          mkdir -p out
+          find "$APP_DIR" -name '*.apk' -path '*outputs*' -exec cp {} out/ \;
+          ls -l out
+          cd out
+          sha256sum *.apk > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: 上传 APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: BLE-Popup-apk
+          path: |
+            out/*.apk
+            out/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30

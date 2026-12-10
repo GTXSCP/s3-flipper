@@ -94,6 +94,7 @@ color:#8dbdff;font-family:ui-monospace,monospace;margin-left:4px}
   <button class="tab" data-t="wifi">Wi-Fi</button>
   <button class="tab" data-t="ble">蓝牙</button>
   <button class="tab" data-t="portal">门户</button>
+  <button class="tab" data-t="tools">外设</button>
   <button class="tab" data-t="term">终端</button>
 </nav>
 
@@ -270,6 +271,45 @@ Guest_Network</textarea>
     </div>
   </section>
 
+  <!-- ================= 外设 ================= -->
+  <section id="tools" class="pane">
+    <div class="card">
+      <h3><i></i>BadUSB 键盘注入</h3>
+      <label class="lb">脚本（一行一条：STRING / DELAY ms / ENTER / GUI r / CTRL c）</label>
+      <textarea id="bs_body" style="min-height:120px">DELAY 900
+GUI r
+DELAY 700
+STRING notepad
+ENTER
+DELAY 900
+STRING hello from S3-Flipper
+ENTER</textarea>
+      <div class="row" style="margin-top:9px">
+        <div><label class="lb">保存为</label><input id="bs_name" value="demo.duck"></div>
+      </div>
+      <div class="row" style="margin-top:9px">
+        <button class="bl" onclick="bsSave()">保存脚本</button>
+        <button class="dg" onclick="q('/api/badusb/run?name='+encodeURIComponent(val('bs_name'))).then(r=>toast(r.ok?'注入中…':'失败'))">运行</button>
+        <button onclick="q('/api/badusb/stop');toast('已停止')">停止</button>
+      </div>
+      <p class="hint" id="bs_list">—</p>
+      <p class="hint">要用板子的<b>原生 USB 口</b>（不是 CH343 那个串口口）；运行瞬间板子会被识别成键盘。</p>
+    </div>
+
+    <div class="card">
+      <h3><i></i>红外发射（38kHz NEC）</h3>
+      <div id="ir_btns" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px"></div>
+      <div class="row" style="margin-top:9px">
+        <div><label class="lb">地址 addr (hex)</label><input id="ir_addr" value="0x07"></div>
+        <div><label class="lb">命令 cmd (hex)</label><input id="ir_cmd" value="0x02"></div>
+      </div>
+      <div class="row" style="margin-top:9px">
+        <button class="dg" onclick="irSend()">发送自定义 NEC</button>
+      </div>
+      <p class="hint">接线：GPIO4 → 100Ω → 红外 LED 正极，负极 → GND。预设码是示例值，不通就去查你设备的 NEC 码再填上面两格。</p>
+    </div>
+  </section>
+
   <!-- ================= 终端 ================= -->
   <section id="term" class="pane">
     <div class="card">
@@ -307,8 +347,7 @@ document.querySelectorAll('.tab').forEach(function(b){b.onclick=function(){
 /* ---------- 事件委托 ---------- */
 document.addEventListener('click',function(e){
   var b=e.target.closest('button');if(!b)return;
-  if(b.dataset.bssid){
-    $('#d_bssid').value=b.dataset.bssid;$('#d_ch').value=b.dataset.ch;
+  if(b.dataset.bssid){    $('#d_bssid').value=b.dataset.bssid;$('#d_ch').value=b.dataset.ch;
     startDeauth();return;
   }
   if(b.dataset.sniff){
@@ -320,6 +359,10 @@ document.addEventListener('click',function(e){
     q('/api/ble/spam/learn?i='+b.dataset.learn+'&delay=25').then(function(r){
       toast(r.ok?'已开始学包连发':'没有广播数据/正忙');
     });
+    return;
+  }
+  if(b.dataset.ir!==undefined){
+    q('/api/ir/preset?n='+b.dataset.ir).then(function(r){toast(r.ok?'红外已发送':'发送失败')});
     return;
   }
 });
@@ -391,6 +434,33 @@ async function loadFs(){
     return '<a style="color:#8dbdff" href="/api/fs/get?f=/'+f.n+'">'+f.n+'</a> '+(f.sz/1024).toFixed(0)+'KB'}).join('<br>'):'暂无抓包文件';
 }
 
+/* ---------- 外设 ---------- */
+async function loadIr(){
+  var j=await q('/api/ir/presets');
+  if(!j.list)return;
+  var box=$('#ir_btns');
+  if(!box)return;
+  box.innerHTML=j.list.map(function(n,i){
+    return '<button class="mini bl" data-ir="'+i+'">'+esc(n)+'</button>';
+  }).join('');
+}
+function irSend(){
+  var a=val('ir_addr'), c=val('ir_cmd');
+  q('/api/ir/nec?addr='+encodeURIComponent(a)+'&cmd='+encodeURIComponent(c)+'&rep=2').then(function(){toast('已发送')});
+}
+function bsSave(){
+  var p=new URLSearchParams(); p.append('name',val('bs_name')); p.append('body',$('#bs_body').value);
+  fetch('/api/badusb/save',{method:'POST',body:p}).then(function(r){return r.json()}).then(function(j){
+    toast(j.ok?'已保存':'保存失败'); loadBs();
+  });
+}
+async function loadBs(){
+  var j=await q('/api/badusb/list');
+  if(!j.files)return;
+  var box=$('#bs_list'); if(!box)return;
+  box.textContent = j.files.length ? ('已存脚本: '+j.files.map(function(f){return f.n}).join(' · ')) : '还没有脚本，先在上面保存一个';
+}
+
 /* ---------- 主循环 ---------- */
 async function refresh(){
   var s=await q('/api/status');
@@ -422,7 +492,7 @@ async function refresh(){
   var box=$('#logbox');
   if(lg.log!==undefined){box.textContent=lg.log||'—';box.scrollTop=box.scrollHeight}
 }
-refresh();refreshCreds();loadFs();
+refresh();refreshCreds();loadFs();loadIr();loadBs();
 setInterval(refresh,1500);
 setInterval(refreshCreds,4000);
 </script>

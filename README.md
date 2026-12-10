@@ -275,6 +275,8 @@ src/
 ├── portal.cpp      DNS 劫持、认证页、凭据存储
 ├── ui.h            单页 Web UI（HTML/CSS/JS 全部内嵌 PROGMEM）
 ├── logutil.cpp     环形日志 + JSON 转义
+├── usb_tools.cpp   BadUSB：DuckyScript 子集 + USB HID 键盘
+├── ir_tools.cpp    红外：38kHz 载波 + NEC 发送
 └── config.h        热点、上限、日志长度等常量
 
 tools/
@@ -344,3 +346,99 @@ tools/
 7. Windows 不弹 → 先看系统 Swift Pair 开关和勿扰；再不弹就换 `win-hard`、把间隔降到 20ms；
 8. 小米不弹 → 型号 ID 没对上，用扫描 + 学包录真机广播；
 9. 弹一两条就停 → 说明系统在限流，把间隔调回 40~60ms，或改用「全部轮播」换型号。
+
+---
+
+## 8. 安卓 App：不依赖开发板
+
+`android-ble-spam/` 是一个**纯手机端**的广播器，用系统 `BluetoothLeAdvertiser` 直接发同样的广播包，
+不需要 ESP32、不需要任何外设。零第三方依赖（不用 AndroidX / Compose），APK 约 20KB。
+
+### 拿 APK（不用装 Android Studio）
+
+推仓库后进 **Actions → build-apk**，跑完在 Artifacts 里下载 `BLE-Popup-apk`，
+手机允许「安装未知来源应用」后直接装。
+
+本机想编也行：Android Studio 打开 `android-ble-spam/` 直接 Run，
+或者命令行 `gradle -p android-ble-spam assembleDebug`。
+
+### 用法
+
+1. 打开 App，授权「附近的设备」（Android 12+ 需要 `BLUETOOTH_ADVERTISE`）
+2. 先开手机蓝牙
+3. 六个按钮选一个：
+   - `⚡ 耳机(可连接)` — ADV_IND，弹带「连接」的配对框
+   - `🎧 耳机(纯广播)` — NONCONN_IND
+   - `📺 电视/动作` — Apple NearbyAction
+   - `🪟 Windows` / `🤖 Fast Pair` / `📱 Samsung`
+4. 页面下方实时显示「已发 N 包 · X 包/秒」，再点一次同一个按钮即停止
+
+### 和 ESP32 版的差别（重要）
+
+| | ESP32 版 | 手机版 |
+|---|---|---|
+| 换 MAC | 每包换随机地址 | **做不到**，用的是手机自己的地址（除非 root） |
+| 广播内容 | 全套 | 同一套字节，一致 |
+| 便携性 | 要带板子 | 只要手机 |
+
+因为换不了 MAC，iOS 会把「同一地址 + 同一内容」去重得更狠，**手机版的命中率天然低于板子版**。
+补偿办法：多按几种模式轮着来（内容变化同样能绕开部分去重），并把手机放在离目标 1~2 米的位置。
+
+### 已知限制
+
+- 部分机型（尤其某些国产 ROM）在系统层面对 BLE 广播做了限流，表现为「包/秒」忽高忽低；
+- 息屏会被系统掐掉广播，App 已加 `KEEP_SCREEN_ON`，测试时保持前台；
+- 广播是「发出去就不管」，收不收得到取决于对方手机的扫描窗口，不做回执。
+
+---
+
+## 9. 外设扩展：BadUSB 与红外（1.4.0）
+
+网页多了第 6 个页签「外设」。
+
+### BadUSB（USB 键盘注入）
+
+把板子当 USB 键盘，跑 DuckyScript 子集。脚本存在 LittleFS 的 `/badusb/*.duck`，网页上可以直接写、存、跑。
+
+支持的指令：
+
+| 指令 | 说明 |
+|---|---|
+| `STRING 文本` | 逐字打出来 |
+| `STRINGLN 文本` | 打出来并回车 |
+| `DELAY 毫秒` | 等待 |
+| `ENTER` `TAB` `ESC` `SPACE` `BACKSPACE` `DELETE` `HOME` `END` `PAGEUP` `PAGEDOWN` `UP` `DOWN` `LEFT` `RIGHT` `F1`~`F12` | 单个按键 |
+| `GUI r` `CTRL c` `ALT F4` `SHIFT TAB` | 修饰键组合（GUI/WIN/SUPER 等价） |
+| `REM ...` / `// ...` | 注释 |
+
+API：`/api/badusb/list`、`/api/badusb/save`（POST name+body）、`/api/badusb/run?name=`、`/api/badusb/stop`。
+
+> **前提**：必须插板子的**原生 USB 口**（ESP32-S3 的 USB-OTG）。走 CH343 那个串口口不行——
+> 你手上这块板子检测到的是 `VID 0x1a86 / PID 0x55d3`（CH343），说明那个口只接了串口芯片，
+> 得找板子上另一个丝印 `USB` / `OTG` 的 Type-C 口。
+
+> 注入节奏默认每行 15ms，太快主机会丢键；`DELAY 800` 开头的等待是为了等目标机器识别完 HID。
+
+### 红外发射（38kHz / NEC）
+
+```
+GPIO4 ──[100Ω]──►|── GND
+                红外 LED
+```
+
+网页里给了几个示例码（三星/LG 电源、通用音量、静音、播放暂停），也可以自己填 addr / cmd。
+
+API：`/api/ir/presets`、`/api/ir/preset?n=0`、`/api/ir/nec?addr=0x07&cmd=0x02&rep=2`。
+
+NEC 码规律：`addr | ~addr | cmd | ~cmd`，低位先发。地址/命令填错就是不响应，网上查你设备的 NEC 码替换即可；
+空调这类长码协议（格力/美的）不是标准 NEC，得先用接收头录原始波形再发——当前版本没做接收。
+
+### 这些功能为什么做不了（不用试了）
+
+| Flipper 功能 | 原因 |
+|---|---|
+| Sub-1GHz（433/315MHz） | ESP32-S3 没有 sub-GHz 射频，必须外挂 CC1101 |
+| RFID 125kHz（EM4100 门禁卡） | 需要模拟前端 + 线圈 |
+| NFC（Mifare） | 需要 PN532/RC522 模块，板子上没有 |
+| iButton（1-Wire 钥匙） | 需要实体读头触点 |
+| IR 接收/学习 | 需要 38kHz 接收头（VS1838B 之类） |

@@ -11,6 +11,8 @@
 #include "wifi_tools.h"
 #include "ble_tools.h"
 #include "portal.h"
+#include "usb_tools.h"
+#include "ir_tools.h"
 
 WebServer server(80);
 
@@ -316,6 +318,57 @@ static void handleFsClean() {
   server.send(200, "application/json", okJson());
 }
 
+// ---------------------------------------------------------------- BadUSB
+static void handleBadusbList() {
+  String arr;
+  UsbTools::listJson(arr);
+  server.send(200, "application/json", "{\"files\":" + arr + "}");
+}
+
+static void handleBadusbSave() {
+  String name = server.arg("name");
+  String body = server.arg("body");
+  bool ok = name.length() && UsbTools::save(name, body);
+  server.send(200, "application/json", ok ? okJson() : errJson("name/fs"));
+}
+
+static void handleBadusbRun() {
+  String name = server.arg("name");
+  bool ok = UsbTools::run(name);
+  server.send(200, "application/json", ok ? okJson() : errJson("run"));
+}
+
+static void handleBadusbStop() {
+  UsbTools::stop();
+  server.send(200, "application/json", okJson());
+}
+
+// ---------------------------------------------------------------- 红外
+static void handleIrPresets() {
+  String s = "[";
+  for (int i = 0; i < IrTools::presetCount(); i++) {
+    if (i) s += ",";
+    s += "\"" + jsonEscape(String(IrTools::presetName(i))) + "\"";
+  }
+  s += "]";
+  server.send(200, "application/json", "{\"list\":" + s + "}");
+}
+
+static void handleIrPreset() {
+  int n = server.arg("n").toInt();
+  bool ok = IrTools::sendPreset(n);
+  server.send(200, "application/json", ok ? okJson() : errJson("n"));
+}
+
+static void handleIrNec() {
+  uint8_t addr = (uint8_t)strtol(server.arg("addr").c_str(), nullptr, 0);
+  uint8_t cmd  = (uint8_t)strtol(server.arg("cmd").c_str(), nullptr, 0);
+  uint8_t rep  = (uint8_t)server.arg("rep").toInt();
+  if (!rep) rep = 2;
+  IrTools::sendNec(addr, cmd, rep);
+  server.send(200, "application/json", okJson());
+}
+
 // ---------------------------------------------------------------- 其它
 static void handleLog() {
   server.send(200, "application/json", "{\"log\":\"" + jsonEscape(logDump()) + "\"}");
@@ -339,6 +392,8 @@ void setup() {
 
   BleTools::begin();                                       // 先起 BLE，减少内存碎片
   WifiTools::begin(AP_SSID, AP_PASS, AP_CHANNEL);          // 再起 AP
+  IrTools::begin();                                        // 红外发射（GPIO4）
+  UsbTools::begin();                                       // BadUSB（按需初始化）
 
   server.on("/", HTTP_GET, handleRoot);
   server.on("/login", HTTP_POST, handleLogin);
@@ -375,6 +430,15 @@ void setup() {
 
   server.on("/api/log", HTTP_GET, handleLog);
   server.on("/api/reboot", HTTP_GET, handleReboot);
+
+  server.on("/api/badusb/list", HTTP_GET, handleBadusbList);
+  server.on("/api/badusb/save", HTTP_POST, handleBadusbSave);
+  server.on("/api/badusb/save", HTTP_GET, handleBadusbSave);
+  server.on("/api/badusb/run", HTTP_GET, handleBadusbRun);
+  server.on("/api/badusb/stop", HTTP_GET, handleBadusbStop);
+  server.on("/api/ir/presets", HTTP_GET, handleIrPresets);
+  server.on("/api/ir/preset", HTTP_GET, handleIrPreset);
+  server.on("/api/ir/nec", HTTP_GET, handleIrNec);
 
   server.onNotFound(handleNotFound);
   server.begin();

@@ -21,3 +21,10 @@ testbuild/
 testout/
 tmpchk/
 *.log
+
+# ---- Android ----
+android-ble-spam/build/
+android-ble-spam/.gradle/
+android-ble-spam/app/build/
+android-ble-spam/local.properties
+*.apk
